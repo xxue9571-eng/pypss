@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pypss"
+version = "0.3.1"
+description = "Python power system simulation kernel: power flow, CPF, short circuit, small-signal and transient stability"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "pypss contributors" }]
+dependencies = [
+    "numpy>=1.24",
+    "scipy>=1.10",
+]
+
+[project.optional-dependencies]
+dev = ["pypower>=5.1"]
+
+[project.scripts]
+pypss = "pypss.cli:main"
+
+[tool.setuptools]
+packages = ["pypss"]
+
+[tool.setuptools.data-files]
+"share/pypss/data" = ["data/*.json"]
+"share/pypss/data/ctl" = ["data/ctl/*.m", "data/ctl/*.txt"]
