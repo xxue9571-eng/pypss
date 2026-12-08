@@ -36,12 +36,12 @@
 | **交流潮流** | 极坐标 Newton-Raphson、快速解耦 XB、PV 无功越限转 PQ、孤岛检测 |
 | **静态分析** | 电压/支路越限检查、N-1 安全扫描（按严重度排序） |
 | **连续潮流** | 弧长法预测-校正，求解电压稳定负荷裕度 $\lambda_{\max}$ 与鼻点，支持自定义母线加权增长 |
-| **短路计算** | $Z_{\text{bus}}$ 法三相短路（含次暂态电抗 $X''_d$ 与过渡阻抗 $Z_f$），输出短路电流与全网残压 |
+| **短路计算** | $Z_{\text{bus}}$ 法三相短路（含次暂态电抗 $X''_d$ 与过渡阻抗 $Z_f$ ），输出短路电流与全网残压 |
 | **负荷模型** | 恒功率（默认）、ZIP 多项式、低压连续切换恒阻抗（`v_switch`，支持强短路求解） |
-| **同步机模型** | 二阶经典、三阶（$E'_q$）、四阶双轴（Model IV）、五阶（5.1 / 5.2 / 5.3 磁链）、六阶（Model VI）、八阶完整（Model VIII） |
-| **控制系统** | AVR（Type 1/2/3，含 Anti-windup 限幅）、PSS（Type 1~5，支持 $\omega/P/V_t$ 输入）、调速器 TG（Type 1~6） |
+| **同步机模型** | 二阶经典、三阶（ $E'_q$ ）、四阶双轴（Model IV）、五阶（5.1 / 5.2 / 5.3 磁链）、六阶（Model VI）、八阶完整（Model VIII） |
+| **控制系统** | AVR（Type 1/2/3，含 Anti-windup 限幅）、PSS（Type 1~5，支持转速/有功/电压输入）、调速器 TG（Type 1~6） |
 | **时域仿真** | 显式 RK4 / 隐式梯形法（A-stable + 稀疏 LU）；支持短路/切除/断线事件、导纳延拓及代数轨迹（`vm/va/pe`）记录 |
-| **暂态判据** | 惯量中心（COI）功角、失步判据（$|\delta_i - \delta_{\text{COI}}| > 180^\circ$）、极限切除时间（CCT）二分搜索 |
+| **暂态判据** | 惯量中心（COI）功角、失步判据（ $\lvert \delta_i - \delta_{\text{COI}} \rvert > 180^\circ$ ）、极限切除时间（CCT）二分搜索 |
 | **接口与输出** | CLI 命令行工具 `pypss`、Python API、终端报表、JSON / CSV 导出 |
 
 ```mermaid
@@ -180,16 +180,19 @@ print(cct)
 
 ### 1. 符号与坐标约定
 
-- **标幺制**：内部电压、电流、功率、阻抗均基于系统基准容量 $S_{\text{base}}$（`net.baseMVA`）。
-- **角度与频率**：内部相角 $\theta$、功角 $\delta$ 为弧度（rad），同步角速度 $\omega_s = 2\pi f_0$（rad/s），转速 $\omega$ 为标幺值（同步速 $\omega_0 = 1.0$），惯性常数 $M = 2H$（s）。
-- **Park $dq$ 坐标（PSAT 约定）**：令相对功角 $\varphi = \delta - \theta$，端电压与输出功率满足：
+- **标幺制**：内部电压、电流、功率、阻抗均基于系统基准容量 $S_{\text{base}}$ （`net.baseMVA`）。
+- **角度与频率**：内部相角 $\theta$ 、功角 $\delta$ 为弧度（rad），同步角速度 $\omega_s = 2\pi f_0$ （rad/s），转速 $\omega$ 为标幺值（同步速 $\omega_0 = 1.0$ ），惯性常数 $M = 2H$ （s）。
+- **Park $dq$ 坐标（PSAT 约定）**：令相对功角 $\varphi = \delta - \theta$ ，端电压与输出功率满足：
 
 $$
 v_d = V \sin(\delta - \theta), \qquad v_q = V \cos(\delta - \theta)
 $$
 
 $$
-P_e = v_d I_d + v_q I_q = V (I_d \sin\varphi + I_q \cos\varphi), \qquad
+P_e = v_d I_d + v_q I_q = V (I_d \sin\varphi + I_q \cos\varphi)
+$$
+
+$$
 Q_e = v_q I_d - v_d I_q = V (I_d \cos\varphi - I_q \sin\varphi)
 $$
 
@@ -197,31 +200,47 @@ $$
 
 ### 2. 静态网络与稳态分析
 
-- **节点导纳矩阵（`network.py`）**：支路串联导纳 $y_s = (r + jx)^{-1}$、半线充电电纳 $b_c = b/2$、复变比 $\dot{t} = a e^{j\alpha}$：
+#### 节点导纳矩阵（`network.py`）
+
+支路串联导纳 $y_s = (r + jx)^{-1}$ ，半线充电电纳 $b_c = b/2$ ，复变比 $\dot{t} = a e^{j\alpha}$ ：
 
 $$
-y_{ff} = \frac{y_s + j b_c}{|\dot{t}|^2}, \quad
-y_{ft} = -\frac{y_s}{\dot{t}^*}, \quad
-y_{tf} = -\frac{y_s}{\dot{t}}, \quad
+y_{ff} = \frac{y_s + j b_c}{\lvert \dot{t} \rvert^2}, \qquad
+y_{ft} = -\frac{y_s}{\dot{t}^*}, \qquad
+y_{tf} = -\frac{y_s}{\dot{t}}, \qquad
 y_{tt} = y_s + j b_c
 $$
 
-- **交流潮流（`powerflow.py`）**：极坐标节点功率方程（$\theta_{ij} = \theta_i - \theta_j$，$Y_{ij} = G_{ij} + j B_{ij}$）：
+#### 交流潮流（`powerflow.py`）
+
+记 $\theta_{ij} = \theta_i - \theta_j$ ， $Y_{ij} = G_{ij} + j B_{ij}$ ，极坐标节点功率方程为：
 
 $$
 P_i = V_i \sum_{j=1}^{n} V_j (G_{ij} \cos\theta_{ij} + B_{ij} \sin\theta_{ij}), \qquad
 Q_i = V_i \sum_{j=1}^{n} V_j (G_{ij} \sin\theta_{ij} - B_{ij} \cos\theta_{ij})
 $$
 
-  提供精确 Newton-Raphson 与快速解耦 XB 法（$\Delta P/V = -B'\Delta\theta$，$\Delta Q/V = -B''\Delta V$）。
+求解器提供精确 Newton-Raphson 与快速解耦 XB 法：
 
-- **连续潮流 CPF（`cpf.py`）**：引入负荷增长因子 $\lambda$，结合弧长约束 $\|z - z_{\text{prev}}\|_2^2 - \sigma^2 = 0$ 做切向量预测与牛顿校正，可平滑跨越电压崩溃鼻点求 $\lambda_{\max}$。
+$$
+\frac{\Delta P}{V} = -B' \Delta\theta, \qquad \frac{\Delta Q}{V} = -B'' \Delta V
+$$
 
-- **三相短路（`shortcircuit.py`）**：在 $Y_{\text{bus}}$ 机组母线对角元叠加 $1/(j X''_d)$ 求逆得 $Z_{\text{bus}}$，母线 $k$ 经故障阻抗 $Z_f$ 短路时：
+#### 连续潮流 CPF（`cpf.py`）
+
+引入负荷增长因子 $\lambda$ ，结合弧长约束做切向量预测与牛顿校正，可平滑跨越电压崩溃鼻点求解 $\lambda_{\max}$ ：
+
+$$
+\lVert z - z_{\text{prev}} \rVert_2^2 - \sigma^2 = 0
+$$
+
+#### 三相短路（`shortcircuit.py`）
+
+在 $Y_{\text{bus}}$ 机组母线对角元叠加 $1 / (j X''_d)$ 求逆得 $Z_{\text{bus}}$ ，母线 $k$ 经故障阻抗 $Z_f$ 三相短路时：
 
 $$
 \dot{I}_f = \frac{\dot{V}_k^{(0)}}{Z_{kk} + Z_f}, \qquad
-I_{f,\text{kA}} = |\dot{I}_f| \cdot \frac{S_{\text{base}}}{\sqrt{3}\, U_{\text{base,kV}}}, \qquad
+I_{f,\text{kA}} = \lvert \dot{I}_f \rvert \cdot \frac{S_{\text{base}}}{\sqrt{3}\, U_{\text{base,kV}}}, \qquad
 \dot{V}_i = \dot{V}_i^{(0)} - \frac{Z_{ik}}{Z_{kk} + Z_f} \dot{V}_k^{(0)}
 $$
 
@@ -235,7 +254,7 @@ $$
 \dot{x} = f(x, y), \qquad 0 = g(x, y)
 $$
 
-其中 $x \in \mathbb{R}^N$ 为微分状态，$y = [\theta^T,\, V^T]^T \in \mathbb{R}^M$ 为母线电压相角与幅值，代数方程 $g(x,y) = 0$ 表示节点功率平衡：
+其中 $x \in \mathbb{R}^N$ 为微分状态， $y = [\theta^T,\, V^T]^T \in \mathbb{R}^M$ 为母线电压相角与幅值，代数方程 $g(x, y) = 0$ 表示全网节点功率平衡：
 
 $$
 P_{\text{net}, i}(V, \theta) + P_{\text{load}, i}(V_i) - \sum_{k \in \mathcal{G}_i} P_{e,k}(x, V_i, \theta_i) = 0
@@ -245,7 +264,7 @@ $$
 Q_{\text{net}, i}(V, \theta) + Q_{\text{load}, i}(V_i) - \sum_{k \in \mathcal{G}_i} Q_{e,k}(x, V_i, \theta_i) = 0
 $$
 
-**负荷电压静特性（`loads.py`）**：支持恒功率（默认）、ZIP 多项式（$w_z + w_i + w_p = 1$）与低压连续切换恒阻抗（`v_switch`），并提供解析导数并入代数雅可比：
+**负荷电压静特性（`loads.py`）**：支持恒功率（默认）、ZIP 多项式（ $w_z + w_i + w_p = 1$ ）与低压连续切换恒阻抗（`v_switch`），并提供解析导数并入代数雅可比：
 
 $$
 f_{\text{ZIP}}(V) = w_p + w_i \left(\frac{V}{V_0}\right) + w_z \left(\frac{V}{V_0}\right)^2
@@ -265,7 +284,7 @@ $$
 
 #### 稳态初始化与转子运动方程
 
-由潮流解 $(V, \theta, P_g, Q_g)$ 得端电流 $\dot{I} = \left(\frac{P_g + j Q_g}{V e^{j\theta}}\right)^*$，稳态内功角与机械功率为：
+由潮流解 $(V, \theta, P_g, Q_g)$ 得端电流 $\dot{I} = \left(\frac{P_g + j Q_g}{V e^{j\theta}}\right)^*$ ，稳态内功角与机械功率为：
 
 $$
 \delta_0 = \angle\bigl(\dot{V} + (R_a + j X_q)\dot{I}\bigr), \qquad
@@ -279,21 +298,29 @@ $$
 2 H \dot{\omega} = P_m - P_e - R_a (I_d^2 + I_q^2) - D(\omega - 1)
 $$
 
-#### 各阶电磁模型
+#### 4.1 经典二阶模型（`dynamics.py`）
 
-1. **经典二阶（`dynamics.py`）**：负荷折算恒阻抗并 Kron 消去得 $Y_{\text{red}} = G + jB$，$E'$ 恒定：
+负荷折算为恒阻抗并经 Kron 消去得机内约化导纳 $Y_{\text{red}} = G + jB$ ，内电势 $E'$ 恒定：
 
 $$
 P_{e,i} = E_i^2 G_{ii} + \sum_{j \neq i} E_i E_j \bigl(G_{ij}\cos(\delta_i - \delta_j) + B_{ij}\sin(\delta_i - \delta_j)\bigr)
 $$
 
-2. **三阶一轴（`third_order.py`）**：状态 $[\delta, \omega, E'_q]$（可选一阶励磁/调速），$\dot{I} = Y_{\text{red}}\dot{E}'$，$I_d = -Q/E'_q$：
+#### 4.2 三阶一轴模型（`third_order.py`）
+
+状态 $[\delta, \omega, E'_q]$ （可选一阶励磁/调速），由 $\dot{I} = Y_{\text{red}} \dot{E}'$ 与 $I_d = -Q / E'_q$ 驱动：
 
 $$
 T'_{d0} \dot{E}'_q = E_{fd} - E'_q - (X_d - X'_d) I_d
 $$
 
-3. **四阶双轴（`two_axis.py`，Model IV）**：状态 $[\delta, \omega, E'_q, E'_d]$。令 $K = (R_a^2 + X'_d X'_q)^{-1}$，$c_1 = R_a K$，$c_2 = X'_d K$，$c_3 = X'_q K$：
+#### 4.3 四阶双轴模型（`two_axis.py`，Model IV）
+
+状态 $[\delta, \omega, E'_q, E'_d]$ ，定子常数与方程：
+
+$$
+K = \frac{1}{R_a^2 + X'_d X'_q}, \qquad c_1 = R_a K, \qquad c_2 = X'_d K, \qquad c_3 = X'_q K
+$$
 
 $$
 I_d = -V(c_1 \sin\varphi + c_3 \cos\varphi) + c_1 E'_d + c_3 E'_q, \qquad
@@ -305,18 +332,46 @@ T'_{d0} \dot{E}'_q = V_f - E'_q - (X_d - X'_d) I_d, \qquad
 T'_{q0} \dot{E}'_d = -E'_d + (X_q - X'_q) I_q
 $$
 
-4. **五阶模型（Model V.1 / V.2 / V.3）**：
-   - **5.1（`order=5.1`）**：状态 $[\delta, \omega, E'_q, E'_d, E''_d]$，$q$ 轴双阻尼绕组。
-   - **5.2（`order=5.2`）**：状态 $[\delta, \omega, E'_q, E''_q, E''_d]$，次暂态定子方程。
-   - **5.3 磁链模型（`flux_model.py`）**：状态 $[\delta, \omega, E'_q, \psi_d, \psi_q]$，$I_d = (E'_q - \psi_d)/X_d$，$I_q = -\psi_q/X_q$，$a_{531} = (X_d - X'_d)/X_d$，$a_{534} = 1/T'_{d0}$：
+#### 4.4 五阶模型（Model V.1 / V.2 / V.3）
+
+- **5.1（`order=5.1`）**：状态 $[\delta, \omega, E'_q, E'_d, E''_d]$ ，含 $q$ 轴双阻尼绕组。
+- **5.2（`order=5.2`）**：状态 $[\delta, \omega, E'_q, E''_q, E''_d]$ ，定子采用次暂态电势。
+- **5.3 磁链模型（`flux_model.py`）**：状态 $[\delta, \omega, E'_q, \psi_d, \psi_q]$ ：
 
 $$
-\dot{\psi}_d = \omega_s (V\sin\varphi + R_a I_d + \omega\psi_q), \quad
-\dot{\psi}_q = \omega_s (V\cos\varphi + R_a I_q - \omega\psi_d), \quad
+I_d = \frac{E'_q - \psi_d}{X_d}, \qquad
+I_q = -\frac{\psi_q}{X_q}, \qquad
+a_{531} = \frac{X_d - X'_d}{X_d}, \qquad
+a_{534} = \frac{1}{T'_{d0}}
+$$
+
+$$
+\dot{\psi}_d = \omega_s (V\sin\varphi + R_a I_d + \omega\psi_q), \qquad
+\dot{\psi}_q = \omega_s (V\cos\varphi + R_a I_q - \omega\psi_d)
+$$
+
+$$
 \dot{E}'_q = \frac{a_{534}(V_f - E'_q) - a_{531}\dot{\psi}_d}{1 - a_{531}}
 $$
 
-5. **六阶次暂态（`sixth_order.py`，Model VI）**：状态 $[\delta, \omega, E'_q, E'_d, E''_q, E''_d]$，定子采用 $(X''_d, X''_q, E''_q, E''_d)$，设 $g_d = \frac{X''_d}{X'_d}\frac{T''_{d0}}{T'_{d0}}(X_d - X'_d)$、$g_q = \frac{X''_q}{X'_q}\frac{T''_{q0}}{T'_{q0}}(X_q - X'_q)$：
+#### 4.5 六阶次暂态模型（`sixth_order.py`，Model VI）
+
+状态 $[\delta, \omega, E'_q, E'_d, E''_q, E''_d]$ ，定子采用次暂态电抗与次暂态电势 $(X''_d, X''_q, E''_q, E''_d)$ ：
+
+$$
+g_d = \frac{X''_d}{X'_d} \frac{T''_{d0}}{T'_{d0}} (X_d - X'_d), \qquad
+g_q = \frac{X''_q}{X'_q} \frac{T''_{q0}}{T'_{q0}} (X_q - X'_q)
+$$
+
+$$
+a_1 = \frac{1}{T''_{d0}}, \quad a_2 = a_1(X'_d - X''_d + g_d), \quad a_3 = \frac{T_{aa}}{T'_{d0} T''_{d0}}, \quad
+a_4 = \frac{1}{T'_{d0}}, \quad a_5 = a_4(X_d - X'_d - g_d), \quad a_6 = a_4\left(1 - \frac{T_{aa}}{T'_{d0}}\right)
+$$
+
+$$
+b_1 = \frac{1}{T''_{q0}}, \quad b_2 = b_1(X'_q - X''_q + g_q), \quad
+b_3 = \frac{1}{T'_{q0}}, \quad b_4 = b_3(X_q - X'_q - g_q)
+$$
 
 $$
 \dot{E}'_q = -a_4 E'_q - a_5 I_d + a_6 V_f, \qquad
@@ -328,32 +383,70 @@ $$
 \dot{E}''_d = -b_1 E''_d + b_1 E'_d + b_2 I_q
 $$
 
-   其中 $a_1 = 1/T''_{d0}$，$a_2 = a_1(X'_d - X''_d + g_d)$，$a_3 = T_{aa}/(T'_{d0} T''_{d0})$，$a_4 = 1/T'_{d0}$，$a_5 = a_4(X_d - X'_d - g_d)$，$a_6 = a_4(1 - T_{aa}/T'_{d0})$；$q$ 轴 $b_1\text{–}b_4$ 同构。
+#### 4.6 八阶完整模型（`eighth_order.py`，Model VIII）
 
-6. **八阶完整模型（`eighth_order.py`，Model VIII）**：状态 $[\delta, \omega, E'_q, E'_d, E''_q, E''_d, \psi_d, \psi_q]$，$I_d = (E''_q - \psi_d)/X''_d$，$I_q = -(E''_d + \psi_q)/X''_q$，前 6 式同六阶并附加定子磁链暂态方程 $\dot{\psi}_d, \dot{\psi}_q$。
+状态 $[\delta, \omega, E'_q, E'_d, E''_q, E''_d, \psi_d, \psi_q]$ ，前 6 式同六阶，定子电流与磁链暂态方程为：
+
+$$
+I_d = \frac{E''_q - \psi_d}{X''_d}, \qquad I_q = -\frac{E''_d + \psi_q}{X''_q}
+$$
+
+$$
+\dot{\psi}_d = \omega_s (V\sin\varphi + R_a I_q + \omega\psi_q), \qquad
+\dot{\psi}_q = \omega_s (V\cos\varphi + R_a I_d - \omega\psi_d)
+$$
 
 ---
 
 ### 5. 控制系统模型（AVR / 调速器 / PSS）
 
-- **励磁系统 AVR（Type 1 / 2 / 3）**：公共测量环节 $\dot{v}_m = (|V_t| - v_m)/T_r$，饱和函数 $S_e(V_f) = A e^{B|V_f|}$，有效参考 $V_{\text{ref,eff}} = V_{\text{ref}} + V_s$。以 **Type 2（IEEE DC1A）** 为例（$K_5 = K_f/T_f$）：
+#### 5.1 励磁系统 AVR（Type 1 / 2 / 3）
+
+公共测量环节、励磁饱和函数与有效电压参考为：
 
 $$
-\dot{v}_{r1} = \frac{K_a(V_{\text{ref,eff}} - v_m - v_{r2} - K_5 V_f) - v_{r1}}{T_a}, \quad
-\dot{v}_{r2} = -\frac{K_5 V_f + v_{r2}}{T_f}, \quad
+\dot{v}_m = \frac{\lvert V_t \rvert - v_m}{T_r}, \qquad
+S_e(V_f) = A e^{B \lvert V_f \rvert}, \qquad
+V_{\text{ref,eff}} = V_{\text{ref}} + V_s
+$$
+
+以 **Type 2（IEEE DC1A）** 为例，令 $K_5 = K_f / T_f$ ：
+
+$$
+\dot{v}_{r1} = \frac{K_a(V_{\text{ref,eff}} - v_m - v_{r2} - K_5 V_f) - v_{r1}}{T_a}, \qquad
+\dot{v}_{r2} = -\frac{K_5 V_f + v_{r2}}{T_f}, \qquad
 \dot{V}_f = \frac{v_{r1} - (K_e + S_e) V_f}{T_e}
 $$
 
-  支持各类型对应的非风阻限幅（Anti-windup）：Type 1 限代数输出 $v_r$，Type 2 限状态 $v_{r1}$，Type 3 限状态 $V_f$。
+各类型均支持对应的非风阻限幅（Anti-windup）：Type 1 限代数输出 $v_r$ ，Type 2 限状态 $v_{r1}$ ，Type 3 限状态 $V_f$ 。
 
-- **调速器 TG（Type 1 ~ 6）**：涵盖汽轮机三阶（Type 1）、一阶超前滞后（Type 2）、水轮机线性/PID（Type 3/4）及非线性水轮机（Type 5/6）。以 **Type 2** 为例（$g = 1/R$，$a_2 = 1/T_2$，$K_1 = g T_1 a_2$，$K_2 = g - K_1$）：
+#### 5.2 调速器 TG（Type 1 ~ 6）
+
+涵盖汽轮机三阶（Type 1）、一阶超前滞后（Type 2）、水轮机线性/PID（Type 3/4）与非线性水轮机（Type 5/6）。以 **Type 2** 为例：
+
+$$
+g = \frac{1}{R}, \qquad a_2 = \frac{1}{T_2}, \qquad K_1 = g T_1 a_2, \qquad K_2 = g - K_1
+$$
 
 $$
 \dot{t}_g = -a_2 \bigl(t_g + K_2(\omega - \omega_{\text{ref}})\bigr), \qquad
 P_m = \text{clip}\bigl(t_g - K_1(\omega - \omega_{\text{ref}}) + P_{m0},\, t_{\min},\, t_{\max}\bigr)
 $$
 
-- **电力系统稳定器 PSS（Type 1 ~ 5）**：支持转速/有功/端电压多信号输入 $y = K_w \omega + K_p P_e + K_v |V_t| + v_1$ 与隔直环节 $\dot{v}_1 = -y/T_w$。以 **Type 2** 为例（$A=T_1/T_2, B=1-A, C=T_3/T_4, D=1-C$）：
+#### 5.3 电力系统稳定器 PSS（Type 1 ~ 5）
+
+支持转速、有功与端电压多信号组合输入及隔直环节：
+
+$$
+y = K_w \omega + K_p P_e + K_v \lvert V_t \rvert + v_1, \qquad
+\dot{v}_1 = -\frac{y}{T_w}
+$$
+
+以 **Type 2** 两级超前滞后网络为例：
+
+$$
+A = \frac{T_1}{T_2}, \qquad B = 1 - A, \qquad C = \frac{T_3}{T_4}, \qquad D = 1 - C
+$$
 
 $$
 \dot{v}_2 = \frac{B y - v_2}{T_2}, \qquad
@@ -365,42 +458,50 @@ $$
 
 ### 6. 小信号稳定与 Schur 补
 
-在平衡点 $(x_0, y_0)$ 线性化 DAE 并消去代数变量 $\Delta y = -G_y^{-1} G_x \Delta x$，得状态矩阵：
+在平衡点 $(x_0, y_0)$ 线性化 DAE 并消去代数变量 $\Delta y = -G_y^{-1} G_x \Delta x$ ，得到降阶状态矩阵：
 
 $$
 A = F_x - F_y G_y^{-1} G_x
 $$
 
 - 四阶（含 Type 2 控制器）、六阶（含 Type 2 控制器）与八阶均支持手推**解析雅可比**组装；其余控制器变体与 5.x 阶自动回退至 DAE 一次差分 + Schur 补。
-- 对特征值 $\lambda_k = \sigma_k \pm j \omega_{d,k}$ 及左右特征向量 $W = V^{-1}$，振荡频率、阻尼比与归一化参与因子定义为：
+- 对特征值 $\lambda_k = \sigma_k \pm j \omega_{d,k}$ 及左右特征向量 $W = V^{-1}$ ，振荡频率、阻尼比与归一化参与因子定义为：
 
 $$
-f_k = \frac{|\omega_{d,k}|}{2\pi}, \qquad
+f_k = \frac{\lvert \omega_{d,k} \rvert}{2\pi}, \qquad
 \zeta_k = \frac{-\sigma_k}{\sqrt{\sigma_k^2 + \omega_{d,k}^2}}, \qquad
-p_{ik} = \frac{|v_{ik} w_{ki}|}{\sum_{j=1}^N |v_{jk} w_{kj}|}
+p_{ik} = \frac{\lvert v_{ik} w_{ki} \rvert}{\sum_{j=1}^N \lvert v_{jk} w_{kj} \rvert}
 $$
 
 ---
 
 ### 7. 暂态时域仿真与稳定判据
 
-- **隐式梯形法（`integrator="trapz"`）**：A-stable 二阶方法，适用于含 AVR（$T_r \approx 10^{-3}$ s）与次暂态时间常数的刚性系统：
+#### 隐式梯形法（`integrator="trapz"`）
+
+A-stable 二阶隐式积分，适用于含 AVR（ $T_r \approx 10^{-3}$ s ）与次暂态时间常数的刚性系统：
 
 $$
 x_{n+1} - x_n - \frac{\Delta t}{2}\bigl(f(x_n) + f(x_{n+1})\bigr) = 0
 $$
 
-  整段仿真缓存 $M = I - \frac{\Delta t}{2} A$ 的稀疏 LU 分解（`scipy.sparse.linalg.splu`）；每步牛顿迭代带残差二次核验，不收敛显式抛出 `RuntimeError`。同时提供显式 `rk4` 与 `euler`。
-- **故障与拓扑事件（`events.py` & `two_axis.py`）**：所有拓扑操作（`apply_fault` / `clear_faults` / `trip_branch` / `restore_network`）基于 `Y_base` 重建，顺序无关且幂等。
-  - **故障导纳符号**：感性故障阻抗 $Z_f = j X_f$ 对应的并联导纳为 $Y_f = \frac{1}{j X_f} = -j/X_f$（如 `yfault = -10j`）；`+10j` 表示并联电容。
-  - 开启 ZIP 或 `v_switch > 0` 后，强短路自动启用导纳同伦延拓寻找故障后电压初值。
-- **代数轨迹与稳定判据（`transient.py`）**：`record=True` 同步记录每步的 `vm / va / pe`。惯量中心（COI）功角定义为：
+整段仿真缓存 $M = I - \frac{\Delta t}{2} A$ 的稀疏 LU 分解（`scipy.sparse.linalg.splu`）；每步牛顿迭代带残差二次核验，不收敛显式抛出 `RuntimeError`。同时提供显式 `rk4` 与 `euler`。
+
+#### 故障与拓扑事件（`events.py` & `two_axis.py`）
+
+- 所有拓扑操作（`apply_fault` / `clear_faults` / `trip_branch` / `restore_network`）基于 `Y_base` 重建，与施加顺序无关且断线幂等。
+- **故障导纳符号约定**：感性故障阻抗 $Z_f = j X_f$ 对应的并联导纳为 $Y_f = \frac{1}{j X_f} = -j / X_f$ （如 `yfault = -10j`）； `+10j` 表示并联电容。
+- 开启 ZIP 或 `v_switch > 0` 后，强短路自动启用导纳同伦延拓寻找故障后电压初值。
+
+#### 代数轨迹与稳定判据（`transient.py`）
+
+`record=True` 同步记录每步的 `vm / va / pe`。惯量中心（COI）功角定义为：
 
 $$
 \delta_{\text{COI}}(t) = \frac{\sum_{i=1}^m H_i \delta_i(t)}{\sum_{i=1}^m H_i}
 $$
 
-  任一机组 $|\delta_i(t) - \delta_{\text{COI}}(t)| > 180^\circ$ 即判失步并记录首次越限时刻 `t_critical`；`critical_clearing_time()` 通过指数扩张 + 二分搜索计算极限切除时间 CCT。
+任一机组满足 $\lvert \delta_i(t) - \delta_{\text{COI}}(t) \rvert > 180^\circ$ 即判失步并记录首次越限时刻 `t_critical`；`critical_clearing_time()` 通过指数扩张 + 二分搜索计算极限切除时间 CCT。
 
 ---
 
